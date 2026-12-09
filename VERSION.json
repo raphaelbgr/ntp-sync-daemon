@@ -1,0 +1,8 @@
+{
+  "version": 12,
+  "commit": "eb45664",
+  "commit_full": "eb456647cdc82ee47c0449e64843b90b5298b7d4",
+  "branch": "main",
+  "date": "2026-12-09T15:18:18-03:00",
+  "message": "feat: run under fleet-watchdog and set the Windows clock precisely"
+}
