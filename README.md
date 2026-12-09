@@ -83,6 +83,12 @@ sudo python -m ntp_sync
 | `-v, --verbose` | off | Debug logging |
 | `--version` | — | Show version |
 
+## Run under fleet-watchdog (recommended)
+
+On Windows, run the daemon as an app supervised by fleet-watchdog (`fleet-app.json` in this repo). The watchdog runs it as a system-service, elevated, so the process token holds the privilege to set the clock (SeSystemtimePrivilege, which the daemon enables itself). The daemon sets the clock with the Win32 `SetSystemTime` call (millisecond precision) and falls back to PowerShell `Set-Date -Adjust` if that call fails. It syncs at start, every hour, and right after a resume from sleep or a clock jump.
+
+The scheduled-task installer (`service/windows/install.ps1`) is the legacy way to run it on Windows.
+
 ## Install as System Service
 
 ### macOS (launchd)

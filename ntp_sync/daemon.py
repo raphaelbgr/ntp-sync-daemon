@@ -5,6 +5,7 @@ import logging
 import signal
 import sys
 import time
+from typing import Optional
 
 from . import __version__
 from .servers import NTP_SERVERS, server_pool
@@ -14,6 +15,15 @@ logger = logging.getLogger("ntp-sync")
 
 # Minimum offset threshold (ms) to bother adjusting the clock
 MIN_OFFSET_MS = 10.0
+
+# Pause between failed servers within one cycle (the pool-wide retry_delay
+# still applies after every server failed)
+SERVER_GAP_S = 1.0
+
+# Wait loop: chunk length, wall-clock jump threshold, resume detection factor
+WAIT_CHUNK_S = 5.0
+JUMP_THRESHOLD_S = 2.0
+RESUME_CHUNK_FACTOR = 3.0
 
 
 def setup_logging(verbose: bool) -> None:
@@ -64,13 +74,56 @@ def sync_once(
                 logger.info(
                     "Synced from %s (offset was %.2fms)", server, offset_ms
                 )
+                try:
+                    residual = query_ntp(server)
+                    logger.info(
+                        "post-sync residual offset %.2fms from %s",
+                        residual * 1000,
+                        server,
+                    )
+                except Exception as e:
+                    logger.warning(
+                        "post-sync residual check against %s failed: %s", server, e
+                    )
             return True
 
         except Exception as e:
             logger.warning("Failed to sync from %s: %s", server, e)
-            time.sleep(retry_delay)
+            time.sleep(SERVER_GAP_S)
 
     return False
+
+
+def wait_for_next_sync(interval: float, is_running) -> Optional[str]:
+    """Wait up to `interval` seconds; return early on a clock jump or resume.
+
+    Returns "jump" / "resume" when ended early for that reason, else None.
+    Elapsed time is measured on the monotonic clock.
+    """
+    start = time.monotonic()
+    # wall - monotonic is constant unless the wall clock is stepped (or the
+    # machine sleeps on a monotonic clock that does not count sleep)
+    skew0 = time.time() - time.monotonic()
+    while is_running():
+        remaining = interval - (time.monotonic() - start)
+        if remaining <= 0:
+            return None
+        chunk = min(WAIT_CHUNK_S, remaining)
+        before = time.monotonic()
+        time.sleep(chunk)
+        after = time.monotonic()
+        wall_shift = (time.time() - after) - skew0
+        if abs(wall_shift) > JUMP_THRESHOLD_S:
+            logger.info(
+                "clock jump detected (wall moved %.1fs vs monotonic) — syncing now",
+                wall_shift,
+            )
+            return "jump"
+        took = after - before
+        if took > RESUME_CHUNK_FACTOR * chunk:
+            logger.info("resume detected (chunk took %.1fs) — syncing now", took)
+            return "resume"
+    return None
 
 
 def run_daemon(
@@ -110,12 +163,9 @@ def run_daemon(
             time.sleep(retry_delay)
             continue
 
-        # Sleep in small chunks so we can respond to signals
-        elapsed = 0.0
-        while running and elapsed < interval:
-            chunk = min(5.0, interval - elapsed)
-            time.sleep(chunk)
-            elapsed += chunk
+        # Sleep in small chunks so we can respond to signals; ends early on
+        # a clock jump or a resume from sleep
+        wait_for_next_sync(interval, lambda: running)
 
 
 def parse_args() -> argparse.Namespace:

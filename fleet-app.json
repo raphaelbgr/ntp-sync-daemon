@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "name": "ntp-sync-daemon",
+  "display_name": "NTP Clock Sync",
+  "description": "Keeps the system clock right: syncs at start, every hour, and right after a resume or clock jump",
+  "repo": "github.com/raphaelbgr/ntp-sync-daemon",
+  "branch": "main",
+  "install_dir": "~/.fastsoftware-apps/ntp-sync-daemon",
+  "install_cmd": [
+    ["python", "-m", "venv", ".venv"],
+    [".venv/bin/python", "-m", "pip", "install", "-e", "."]
+  ],
+  "launch_cmd": [".venv/bin/python", "-m", "ntp_sync", "--verbose"],
+  "launch_as_service": true,
+  "scope": "system-service",
+  "autostart": true,
+  "auto_update": true,
+  "platforms": ["win32"],
+  "managed_by": "fleet-watchdog>=1.0.0",
+  "version_file": "VERSION.json"
+}
